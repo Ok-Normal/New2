@@ -1,11 +1,11 @@
 from flask import Flask, request, jsonify
 import time
+import re
 
 app = Flask(__name__)
 
-# Lưu dữ liệu theo từng phòng và từng khối: { "bl_8821": { "1": {"count": 5, "last": ...}, "2": {"count": 4, "last": ...} } }
 rooms = {}
-TIMEOUT = 6  # Tự xóa từng phần nếu quá 6 giây không nhận được tín hiệu mới
+TIMEOUT = 15  # Tăng lên 15 giây để bạn dễ test bấm tay
 
 def count_to_8bit(count):
     count = max(0, min(255, count))
@@ -13,32 +13,33 @@ def count_to_8bit(count):
 
 @app.route('/', methods=['GET'])
 def home():
-    return jsonify({"status": "16-Player Counter Active", "active_rooms": len(rooms)})
+    return jsonify({"status": "16-Player Counter Active", "rooms": rooms})
 
 @app.route('/<room_id>', methods=['GET', 'POST'])
 def handle_room(room_id):
     now = time.time()
-    # Lấy mã khối (?part=1 hoặc ?part=2), mặc định là "1" nếu không ghi
     part = request.args.get('part', '1')
 
     if room_id not in rooms:
         rooms[room_id] = {}
 
-    # Dọn dẹp các khối đã mất tín hiệu quá TIMEOUT giây
     expired_parts = [p for p, info in rooms[room_id].items() if now - info['last'] > TIMEOUT]
     for p in expired_parts:
         del rooms[room_id][p]
 
-    # Khi khối 1 hoặc khối 2 gửi POST lên
     if request.method == 'POST':
-        data = request.get_json(silent=True) or {}
-        val = str(data.get('value') or data.get('Value') or '00000000')
+        # Lấy toàn bộ dữ liệu thô game gửi lên (bất kể JSON hay Form)
+        raw_data = request.get_data(as_text=True) or str(request.form.to_dict())
+        # Tìm chuỗi 8 bit (gồm toàn số 0 và 1) trong dữ liệu gửi lên
+        match = re.search(r'[01]{8}', raw_data)
+        bit_received = match.group(0) if match else '00000000'
+        
         rooms[room_id][part] = {
-            'count': val.count('1'),
+            'count': bit_received.count('1'),
+            'raw': raw_data,
             'last': now
         }
 
-    # Cộng dồn số người chơi từ tất cả các khối đang hoạt động trong phòng (tối đa 16)
     total_count = sum(info['count'] for info in rooms[room_id].values())
     bit_str = count_to_8bit(total_count)
 
