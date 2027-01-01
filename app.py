@@ -3,8 +3,9 @@ import time
 
 app = Flask(__name__)
 
+# Lưu dữ liệu theo từng phòng và từng khối: { "bl_8821": { "1": {"count": 5, "last": ...}, "2": {"count": 4, "last": ...} } }
 rooms = {}
-TIMEOUT = 4
+TIMEOUT = 6  # Tự xóa từng phần nếu quá 6 giây không nhận được tín hiệu mới
 
 def count_to_8bit(count):
     count = max(0, min(255, count))
@@ -12,29 +13,35 @@ def count_to_8bit(count):
 
 @app.route('/', methods=['GET'])
 def home():
-    return jsonify({"status": "Player Counter Active", "active_rooms": len(rooms)})
+    return jsonify({"status": "16-Player Counter Active", "active_rooms": len(rooms)})
 
 @app.route('/<room_id>', methods=['GET', 'POST'])
 def handle_room(room_id):
     now = time.time()
-    
-    if room_id in rooms and (now - rooms[room_id]['last_update'] > TIMEOUT):
-        del rooms[room_id]
+    # Lấy mã khối (?part=1 hoặc ?part=2), mặc định là "1" nếu không ghi
+    part = request.args.get('part', '1')
 
+    if room_id not in rooms:
+        rooms[room_id] = {}
+
+    # Dọn dẹp các khối đã mất tín hiệu quá TIMEOUT giây
+    expired_parts = [p for p, info in rooms[room_id].items() if now - info['last'] > TIMEOUT]
+    for p in expired_parts:
+        del rooms[room_id][p]
+
+    # Khi khối 1 hoặc khối 2 gửi POST lên
     if request.method == 'POST':
         data = request.get_json(silent=True) or {}
-        # Đọc cả khóa 'value' thường lẫn 'Value' hoa phòng trường hợp game gửi kiểu nào
         val = str(data.get('value') or data.get('Value') or '00000000')
-        player_count = val.count('1')
-        rooms[room_id] = {
-            'count': player_count,
-            'last_update': now
+        rooms[room_id][part] = {
+            'count': val.count('1'),
+            'last': now
         }
 
-    current_count = rooms[room_id]['count'] if room_id in rooms else 0
-    bit_str = count_to_8bit(current_count)
-    
-    # Trả về cả 'value' thường và 'Value' hoa để HTTP Transmitter đọc được ngay
+    # Cộng dồn số người chơi từ tất cả các khối đang hoạt động trong phòng (tối đa 16)
+    total_count = sum(info['count'] for info in rooms[room_id].values())
+    bit_str = count_to_8bit(total_count)
+
     return jsonify({
         "value": bit_str,
         "Value": bit_str
