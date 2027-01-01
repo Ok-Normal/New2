@@ -1,52 +1,82 @@
 from flask import Flask, request, jsonify
-import time
-import re
+import requests
 
 app = Flask(__name__)
 
-rooms = {}
-TIMEOUT = 15  # Tăng lên 15 giây để bạn dễ test bấm tay
+# Place ID của Build Logic!
+PLACE_ID = "9527099245"
 
-def count_to_8bit(count):
-    count = max(0, min(255, count))
-    return format(count, '08b')
+# Biến lưu tạm ID server của bạn để theo dõi chính xác
+saved_server_id = None
 
-@app.route('/', methods=['GET'])
-def home():
-    return jsonify({"status": "16-Player Counter Active", "rooms": rooms})
+def get_roblox_player_count(is_init=False):
+    global saved_server_id
+    url = f"https://roblox.com{PLACE_ID}/servers/Public?sortOrder=Desc&limit=100"
+    try:
+        res = requests.get(url, timeout=5)
+        if res.status_code == 200:
+            servers = res.json().get("data", [])
+            if not servers:
+                return 0
 
-@app.route('/<room_id>', methods=['GET', 'POST'])
-def handle_room(room_id):
-    now = time.time()
-    part = request.args.get('part', '1')
+            # Khi bit cuối đầu vào = 1 (00000001), khóa mục tiêu vào phòng 1 người (lúc mới mở)
+            if is_init or not saved_server_id:
+                for srv in servers:
+                    if srv.get("playing") == 1:
+                        saved_server_id = srv.get("id")
+                        return 1
+                saved_server_id = servers[0].get("id")
+                return servers[0].get("playing", 0)
 
-    if room_id not in rooms:
-        rooms[room_id] = {}
+            # Tìm đúng server đã lưu để lấy số người chơi hiện tại
+            for srv in servers:
+                if srv.get("id") == saved_server_id:
+                    return srv.get("playing", 0)
 
-    expired_parts = [p for p, info in rooms[room_id].items() if now - info['last'] > TIMEOUT]
-    for p in expired_parts:
-        del rooms[room_id][p]
+            saved_server_id = None
+            return servers[0].get("playing", 0)
+    except Exception:
+        pass
+    return 0
 
-    if request.method == 'POST':
-        # Lấy toàn bộ dữ liệu thô game gửi lên (bất kể JSON hay Form)
-        raw_data = request.get_data(as_text=True) or str(request.form.to_dict())
-        # Tìm chuỗi 8 bit (gồm toàn số 0 và 1) trong dữ liệu gửi lên
-        match = re.search(r'[01]{8}', raw_data)
-        bit_received = match.group(0) if match else '00000000'
-        
-        rooms[room_id][part] = {
-            'count': bit_received.count('1'),
-            'raw': raw_data,
-            'last': now
-        }
+def to_bcd_8bit(number):
+    # Giới hạn số từ 0 đến 99 để vừa vặn với 2 chữ số (chục & đơn vị)
+    number = max(0, min(99, int(number)))
+    
+    tens = number // 10      # Tách hàng chục (VD: 16 -> 1)
+    units = number % 10      # Tách hàng đơn vị (VD: 16 -> 6)
+    
+    # Chuyển mỗi chữ số thành 4 bit nhị phân rồi ghép lại thành chuỗi 8 bit
+    bcd_tens = format(tens, '04b')
+    bcd_units = format(units, '04b')
+    
+    return f"{bcd_tens}{bcd_units}"
 
-    total_count = sum(info['count'] for info in rooms[room_id].values())
-    bit_str = count_to_8bit(total_count)
+@app.route('/sync', methods=['GET', 'POST'])
+def sync_transmitter():
+    # 1. Nhận chuỗi 8 bit từ Build Logic qua GET hoặc POST
+    raw_value = "00000000"
+    if request.method == 'GET':
+        raw_value = request.args.get('Value', request.args.get('value', '00000000'))
+    elif request.method == 'POST':
+        data = request.get_json(silent=True) or request.form
+        raw_value = data.get('Value', data.get('value', '00000000'))
+
+    raw_value = str(raw_value).zfill(8)[-8:]
+    
+    # Gạt công tắc bit thứ 8 (00000001) để nhận diện server của bạn lúc mới mở
+    is_init = (raw_value[-1] == '1')
+
+    # 2. Lấy số người chơi hiện tại từ Roblox
+    player_count = get_roblox_player_count(is_init=is_init)
+
+    # 3. Chuyển sang chuẩn BCD 8-bit (4 bit chục + 4 bit đơn vị)
+    bcd_output = to_bcd_8bit(player_count)
 
     return jsonify({
-        "value": bit_str,
-        "Value": bit_str
-    })
+        "Value": bcd_output,
+        "Decimal": player_count
+    }), 200
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000)
