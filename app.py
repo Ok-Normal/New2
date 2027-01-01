@@ -58,8 +58,11 @@ def sync_transmitter():
     player_count = get_roblox_player_count(is_init=is_init)
     bcd_output = to_bcd_8bit(player_count)
 
-    return jsonify({
+        return jsonify({
+        "value": bcd_output,
         "Value": bcd_output,
+        "data": bcd_output,
+        "output": bcd_output,
         "Decimal": player_count
     }), 200
 
