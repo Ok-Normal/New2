@@ -3,18 +3,14 @@ import requests
 
 app = Flask(__name__)
 
-# Place ID của game Build Logic!
 PLACE_ID = "9527099245"
-
-# Biến lưu tạm ID server của bạn để khóa mục tiêu
 saved_server_id = None
 
 def get_roblox_player_count(is_init=False):
     global saved_server_id
     
-    # Ghép chuỗi tên miền API Roblox để tránh lỗi rút gọn
     domain = "games." + "roblox.com"
-    path = "/v1/" + "games/" + PLACE_ID + "/servers/Public?sortOrder=Desc&limit=100"
+    path = "/v1/" + "games/" + PLACE_ID + "/servers/Public?sortOrder=Asc&limit=100"
     url = "https://" + domain + path
     
     try:
@@ -24,34 +20,48 @@ def get_roblox_player_count(is_init=False):
             if not servers:
                 return 0
 
-            # Khi bit thứ 8 = 1 (00000001), tìm đúng phòng 1 người để lưu ID
-            if is_init or not saved_server_id:
-                for srv in servers:
+            # 1. Ưu tiên tuyệt đối các server cụm Singapore gần bạn (ping <= 65ms)
+            sg_servers = [srv for srv in servers if srv.get("ping", 999) <= 65]
+            # Dự phòng nếu mạng hơi dao động lên tới 110ms
+            asia_servers = [srv for srv in servers if srv.get("ping", 999) <= 110]
+            
+            target_list = sg_servers if sg_servers else (asia_servers if asia_servers else servers)
+            
+            # Sắp xếp danh sách theo ping từ thấp nhất lên cao nhất (33-40ms sẽ đứng đầu)
+            target_list.sort(key=lambda x: x.get("ping", 999))
+
+            # Khi bật bit thứ 8 = 1 (00000001) -> Khóa ngay phòng 1 người có ping thấp nhất
+            if is_init:
+                for srv in target_list:
                     if srv.get("playing") == 1:
                         saved_server_id = srv.get("id")
                         return 1
-                saved_server_id = servers[0].get("id")
-                return servers[0].get("playing", 0)
 
-            # Tìm đúng server đã lưu để lấy số người chơi hiện tại
-            for srv in servers:
-                if srv.get("id") == saved_server_id:
-                    return srv.get("playing", 0)
+            # Nếu đã khóa được ID phòng thì chỉ theo dõi cố định đúng ID đó
+            if saved_server_id:
+                for srv in servers:
+                    if srv.get("id") == saved_server_id:
+                        return srv.get("playing", 0)
+                saved_server_id = None
 
-            saved_server_id = None
-            return servers[0].get("playing", 0)
+            # Tự động tìm phòng 1 người có ping thấp nhất (33-40ms) nếu chưa khóa ID
+            for srv in target_list:
+                if srv.get("playing") == 1:
+                    saved_server_id = srv.get("id")
+                    return 1
+
+            return target_list[0].get("playing", 0)
     except Exception:
         pass
     return 0
 
 def to_bcd_8bit(number):
-    # Giới hạn 0 - 99: 4 bit đầu là hàng chục, 4 bit sau là hàng đơn vị
+    # 4 bit đầu là hàng chục, 4 bit sau là hàng đơn vị
     number = max(0, min(99, int(number)))
     tens = number // 10
     units = number % 10
     return f"{format(tens, '04b')}{format(units, '04b')}"
 
-# Hỗ trợ cả đường dẫn gốc "/" lẫn "/sync" để không bao giờ bị lỗi 404
 @app.route('/', methods=['GET', 'POST'])
 @app.route('/sync', methods=['GET', 'POST'])
 def sync_transmitter():
@@ -69,14 +79,14 @@ def sync_transmitter():
     player_count = get_roblox_player_count(is_init=is_init)
     bcd_output = to_bcd_8bit(player_count)
 
-    # Trả về đầy đủ các tên khóa phổ biến để HTTP Transmitter không bị lỗi nil
     return jsonify({
         "value": bcd_output,
         "Value": bcd_output,
         "data": bcd_output,
         "output": bcd_output,
         "result": bcd_output,
-        "Decimal": player_count
+        "Decimal": player_count,
+        "locked_server": saved_server_id
     }), 200
 
 if __name__ == '__main__':
