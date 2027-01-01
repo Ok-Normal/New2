@@ -11,13 +11,14 @@ saved_server_id = None
 
 def get_roblox_player_count(is_init=False):
     global saved_server_id
-    url = f"https://roblox.com{PLACE_ID}/servers/Public?sortOrder=Desc&limit=100"
+    
+    # Ghép từng phần để không bao giờ bị lỗi thiếu chữ:
+    domain = "games." + "roblox.com"
+    path = "/v1/" + "games/" + PLACE_ID + "/servers/Public?sortOrder=Desc&limit=100"
+    url = "https://" + domain + path
+    
     try:
         res = requests.get(url, timeout=5)
-        if res.status_code == 200:
-            servers = res.json().get("data", [])
-            if not servers:
-                return 0
 
             # Khi bit cuối đầu vào = 1 (00000001), khóa mục tiêu vào phòng 1 người (lúc mới mở)
             if is_init or not saved_server_id:
