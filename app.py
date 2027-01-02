@@ -1,4 +1,4 @@
-from flask import Flask, request, render_template_string
+from flask import Flask, request, render_template_string, jsonify
 from datetime import datetime
 
 app = Flask(__name__)
@@ -28,10 +28,13 @@ HTML_PAGE = """
 </html>
 """
 
-@app.route('/track', methods=['GET', 'POST', 'PUT'])
+@app.route('/track', methods=['GET', 'POST'])
 def track():
     global player_count, last_updated
-    bits = request.get_data(as_text=True).strip() or request.args.get('bits', '')
+    raw_data = request.get_data(as_text=True).strip()
+    print("Dữ liệu game gửi lên:", raw_data)
+    
+    bits = "".join(c for c in raw_data if c in ('0', '1'))
     
     if len(bits) >= 5:
         don_vi = int(bits[0:4][::-1], 2)
@@ -39,7 +42,7 @@ def track():
         player_count = hang_chuc * 10 + don_vi
         last_updated = datetime.now().strftime("%H:%M:%S")
         
-    return "OK", 200
+    return jsonify({"status": "ok", "players": player_count}), 200
 
 @app.route('/')
 def index():
