@@ -2,8 +2,8 @@ from flask import Flask, request, render_template_string
 from datetime import datetime
 
 app = Flask(__name__)
-player_count = 0
-last_updated = "Chưa có dữ liệu"
+player_count = 1 # Mặc định luôn có 1 người (chủ server)
+last_updated = "Chủ server đã vào"
 
 HTML_PAGE = """
 <!DOCTYPE html>
