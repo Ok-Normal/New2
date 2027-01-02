@@ -2,7 +2,7 @@ from flask import Flask, request, render_template_string
 from datetime import datetime
 
 app = Flask(__name__)
-player_count = 1 # Mặc định luôn có 1 người (chủ server)
+player_count = 1
 last_updated = "Chủ server đã vào"
 
 HTML_PAGE = """
@@ -28,19 +28,19 @@ HTML_PAGE = """
 </html>
 """
 
-# Dán link https://onrender.com vào HTTP Transmitter
-@app.route('/track', methods=['POST'])
+@app.route('/track', methods=['GET', 'POST', 'PUT'])
 def track():
     global player_count, last_updated
-    bits = request.get_data(as_text=True).strip()
+    bits = request.get_data(as_text=True).strip() or request.args.get('bits', '')
+    
     if len(bits) >= 5:
         don_vi = int(bits[0:4][::-1], 2)
         hang_chuc = int(bits[4])
         player_count = hang_chuc * 10 + don_vi
         last_updated = datetime.now().strftime("%H:%M:%S")
+        
     return "OK", 200
 
-# Mở link chính https://onrender.com trên trình duyệt để xem
 @app.route('/')
 def index():
     return render_template_string(HTML_PAGE, count=player_count, updated=last_updated)
