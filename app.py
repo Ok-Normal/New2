@@ -32,7 +32,6 @@ HTML_PAGE = """
 def track():
     global player_count, last_updated
     
-    # Lấy chuỗi 8-bit từ tham số "value" (hỗ trợ cả Form UrlEncoded, URL query và JSON)
     bits = (
         request.form.get('value')
         or request.args.get('value')
@@ -40,7 +39,6 @@ def track():
         or ""
     )
     
-    # Lọc lấy đúng các ký tự 0 và 1
     bits = "".join(c for c in str(bits) if c in ('0', '1'))
     print(f"Bits nhận được: {bits}")
     
@@ -50,8 +48,9 @@ def track():
         player_count = hang_chuc * 10 + don_vi
         last_updated = datetime.now().strftime("%H:%M:%S")
         
-    # Trả về đúng định dạng {"value":"00000000"} như dòng đầu tiên trong ảnh cài đặt
-    return jsonify({"value": "00000000"}), 200
+    # Chuyển số người chơi hiện tại thành chuỗi 8-bit chuẩn để trả ngược về Output của HTTP Transmitter
+    response_bits = format(player_count, '08b')
+    return jsonify({"value": response_bits}), 200
 
 @app.route('/')
 def index():
