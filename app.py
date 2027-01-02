@@ -32,7 +32,6 @@ HTML_PAGE = """
 def track():
     global player_count, last_updated
     
-    # Chỉ cập nhật số người chơi khi game gửi lệnh POST
     if request.method == 'POST':
         bits = (
             request.form.get('value')
@@ -44,12 +43,13 @@ def track():
         print(f"POST Bits nhận được: {bits}")
         
         if len(bits) >= 5:
-            don_vi = int(bits[0:4][::-1], 2)
-            hang_chuc = int(bits[4])
+            # Lấy 4 bit cuối cùng bên phải làm hàng đơn vị (ví dụ "00000001" -> "0001" = 1)
+            don_vi = int(bits[-4:], 2)
+            # Lấy bit thứ 5 từ phải sang làm hàng chục (ví dụ "00010110" -> bit thứ 5 từ phải sang là '1' -> 10 + 6 = 16)
+            hang_chuc = int(bits[-5])
             player_count = hang_chuc * 10 + don_vi
             last_updated = datetime.now().strftime("%H:%M:%S")
             
-    # Dù là POST hay GET, luôn trả về đúng số người chơi đang lưu (không bao giờ bị reset về 00000000)
     response_bits = format(player_count, '08b')
     return jsonify({"value": response_bits}), 200
 
