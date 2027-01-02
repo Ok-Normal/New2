@@ -32,23 +32,24 @@ HTML_PAGE = """
 def track():
     global player_count, last_updated
     
-    bits = (
-        request.form.get('value')
-        or request.args.get('value')
-        or (request.get_json(silent=True) or {}).get('value')
-        or ""
-    )
-    
-    bits = "".join(c for c in str(bits) if c in ('0', '1'))
-    print(f"Bits nhận được: {bits}")
-    
-    if len(bits) >= 5:
-        don_vi = int(bits[0:4][::-1], 2)
-        hang_chuc = int(bits[4])
-        player_count = hang_chuc * 10 + don_vi
-        last_updated = datetime.now().strftime("%H:%M:%S")
+    # Chỉ cập nhật số người chơi khi game gửi lệnh POST
+    if request.method == 'POST':
+        bits = (
+            request.form.get('value')
+            or request.args.get('value')
+            or (request.get_json(silent=True) or {}).get('value')
+            or ""
+        )
+        bits = "".join(c for c in str(bits) if c in ('0', '1'))
+        print(f"POST Bits nhận được: {bits}")
         
-    # Chuyển số người chơi hiện tại thành chuỗi 8-bit chuẩn để trả ngược về Output của HTTP Transmitter
+        if len(bits) >= 5:
+            don_vi = int(bits[0:4][::-1], 2)
+            hang_chuc = int(bits[4])
+            player_count = hang_chuc * 10 + don_vi
+            last_updated = datetime.now().strftime("%H:%M:%S")
+            
+    # Dù là POST hay GET, luôn trả về đúng số người chơi đang lưu (không bao giờ bị reset về 00000000)
     response_bits = format(player_count, '08b')
     return jsonify({"value": response_bits}), 200
 
