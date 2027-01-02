@@ -31,10 +31,18 @@ HTML_PAGE = """
 @app.route('/track', methods=['GET', 'POST'])
 def track():
     global player_count, last_updated
-    raw_data = request.get_data(as_text=True).strip()
-    print("Dữ liệu game gửi lên:", raw_data)
     
-    bits = "".join(c for c in raw_data if c in ('0', '1'))
+    # Lấy chuỗi 8-bit từ tham số "value" (hỗ trợ cả Form UrlEncoded, URL query và JSON)
+    bits = (
+        request.form.get('value')
+        or request.args.get('value')
+        or (request.get_json(silent=True) or {}).get('value')
+        or ""
+    )
+    
+    # Lọc lấy đúng các ký tự 0 và 1
+    bits = "".join(c for c in str(bits) if c in ('0', '1'))
+    print(f"Bits nhận được: {bits}")
     
     if len(bits) >= 5:
         don_vi = int(bits[0:4][::-1], 2)
@@ -42,7 +50,8 @@ def track():
         player_count = hang_chuc * 10 + don_vi
         last_updated = datetime.now().strftime("%H:%M:%S")
         
-    return jsonify({"status": "ok", "players": player_count}), 200
+    # Trả về đúng định dạng {"value":"00000000"} như dòng đầu tiên trong ảnh cài đặt
+    return jsonify({"value": "00000000"}), 200
 
 @app.route('/')
 def index():
